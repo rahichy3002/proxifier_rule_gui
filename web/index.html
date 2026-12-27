@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proxifier Visual Rule Editor</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Proxifier Rule Studio</h1>
+          <span class="subtitle" id="profilePathLabel">Loading profile...</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="profile-picker">
+          <select id="profileSelect" title="Select Proxifier Profile"></select>
+          <button class="btn btn-ghost" id="btnBrowsePpx" title="Open another .ppx file">Open .ppx</button>
+        </div>
+
+        <span class="dirty-badge hidden" id="dirtyBadge">Unsaved changes</span>
+
+        <button class="btn btn-secondary" id="btnSaveOnly" title="Save .ppx without reloading Proxifier">Save</button>
+        <button class="btn btn-primary" id="btnSaveReload" title="Save .ppx and silently reload Proxifier">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
+          </svg>
+          Save &amp; Reload Proxifier
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="workspace">
+      <!-- Left Sidebar: Rules -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div>
+            <h2>Rules</h2>
+            <p class="hint">Evaluated top to bottom</p>
+          </div>
+          <button class="btn btn-sm btn-primary" id="btnAddRule">+ New Rule</button>
+        </div>
+
+        <div class="rules-list" id="rulesList"></div>
+
+        <div class="sidebar-footer">
+          <div class="status-dot-row">
+            <span class="dot" id="proxifierStatusDot"></span>
+            <span id="proxifierStatusText">Checking Proxifier...</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Main Area: Visual App Picker for Selected Rule -->
+      <main class="main-panel">
+        <!-- Rule Properties Bar -->
+        <section class="rule-header-card" id="ruleHeaderCard">
+          <div class="rule-fields">
+            <div class="field-group">
+              <label for="ruleNameInput">Rule Name</label>
+              <input type="text" id="ruleNameInput" placeholder="e.g., Direct Bypass" />
+            </div>
+
+            <div class="field-group">
+              <label for="ruleActionSelect">Action</label>
+              <select id="ruleActionSelect"></select>
+            </div>
+
+            <div class="field-group field-toggle">
+              <label>Enabled</label>
+              <label class="switch">
+                <input type="checkbox" id="ruleEnabledToggle" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="field-group field-advanced">
+              <button class="btn btn-ghost btn-sm" id="btnToggleAdvanced">Targets / Ports</button>
+            </div>
+          </div>
+
+          <div class="advanced-row hidden" id="advancedRow">
+            <div class="field-group flex-1">
+              <label for="ruleTargetsInput">Target Hosts (optional, semicolon-separated)</label>
+              <input type="text" id="ruleTargetsInput" placeholder="e.g., localhost; 127.0.0.1; *.example.com" />
+            </div>
+            <div class="field-group" style="width: 220px;">
+              <label for="rulePortsInput">Target Ports (optional)</label>
+              <input type="text" id="rulePortsInput" placeholder="e.g., 80; 443; 8000-8080" />
+            </div>
+          </div>
+
+          <!-- Default rule notice -->
+          <div class="default-notice hidden" id="defaultRuleNotice">
+            <strong>Default Rule:</strong> Applies to all applications that didn't match any rule above it. Pick or create a rule above to assign specific apps.
+          </div>
+        </section>
+
+        <!-- Selected Apps Summary Chips -->
+        <section class="selected-bar" id="selectedBar">
+          <div class="selected-bar-top">
+            <span class="selected-label">Included in this rule (<span id="selectedCount">0</span>)</span>
+            <button class="link-btn" id="btnClearRuleApps">Clear all</button>
+          </div>
+          <div class="chips-wrap" id="selectedChips"></div>
+        </section>
+
+        <!-- Search + Filters + Manual Add -->
+        <section class="toolbar" id="appsToolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" id="searchInput" placeholder="Search apps by name or .exe (e.g., Chrome, Discord, brave.exe)..." />
+            <button class="clear-search hidden" id="btnClearSearch" title="Clear search">&times;</button>
+          </div>
+
+          <div class="filter-pills" id="filterPills">
+            <button class="pill active" data-filter="all">All <span class="pill-count" id="countAll">0</span></button>
+            <button class="pill" data-filter="selected">Selected <span class="pill-count" id="countSelected">0</span></button>
+            <button class="pill" data-filter="running">Running <span class="pill-count" id="countRunning">0</span></button>
+            <button class="pill" data-filter="installed">Installed <span class="pill-count" id="countInstalled">0</span></button>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="btn btn-secondary btn-sm" id="btnBrowseExe">+ Browse .exe</button>
+            <button class="btn btn-secondary btn-sm" id="btnAddCustom">+ Custom .exe</button>
+            <button class="btn btn-ghost btn-sm" id="btnRefreshApps" title="Rescan installed & running apps">Rescan</button>
+          </div>
+        </section>
+
+        <!-- Inline Custom .exe Adder -->
+        <div class="custom-adder hidden" id="customAdder">
+          <input type="text" id="customExeInput" placeholder="Type executable name(s), e.g. python.exe; curl.exe; node.exe" />
+          <button class="btn btn-primary btn-sm" id="btnConfirmCustom">Add to Rule</button>
+          <button class="btn btn-ghost btn-sm" id="btnCancelCustom">Cancel</button>
+        </div>
+
+        <!-- Applications Grid -->
+        <section class="apps-container" id="appsContainer">
+          <div class="loading-state" id="appsLoading">
+            <div class="spinner"></div>
+            <p>Scanning installed &amp; running Windows applications...</p>
+          </div>
+          <div class="apps-grid hidden" id="appsGrid"></div>
+          <div class="empty-state hidden" id="appsEmpty">
+            <p>No matching applications found.</p>
+            <button class="btn btn-secondary btn-sm" id="btnEmptyAddCustom">Add custom .exe manually</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

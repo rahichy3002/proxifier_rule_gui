@@ -1,0 +1,4 @@
+.icon_cache/
+backups/
+__pycache__/
+*.pyc
