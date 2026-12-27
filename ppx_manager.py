@@ -13,6 +13,10 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+import logger as app_logger
+
+log = app_logger.get_logger("ppx")
+
 
 DEFAULT_PROXIFIER_PATHS = [
     r"C:\Program Files (x86)\Proxifier\Proxifier.exe",
@@ -232,6 +236,7 @@ def save_rules(ppx_path: str, rules_payload: list[dict[str, Any]], backup_dir: P
     tmp_path = path.with_suffix(".ppx.tmp")
     tmp_path.write_text(full_xml, encoding="utf-8")
     os.replace(tmp_path, path)
+    log.info("Saved %d rules to %s (backup: %s)", len(rules_payload), path.resolve(), backup_path)
 
     return {
         "saved": True,
@@ -256,6 +261,7 @@ def reload_proxifier(ppx_path: str, proxifier_exe: str | None = None) -> dict[st
             timeout=10,
             creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
         )
+        log.info("Proxifier silent-load rc=%d exe=%s profile=%s stderr=%s", proc.returncode, exe, ppx_path, (proc.stderr or "").strip())
         return {
             "reloaded": proc.returncode == 0,
             "returnCode": proc.returncode,

@@ -781,6 +781,22 @@ els.customExeInput.addEventListener("keydown", (e) => {
   if (e.key === "Escape") els.customAdder.classList.add("hidden");
 });
 
+function reportLog(level, message, detail = "") {
+  fetch("/api/log", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ level, message, detail }),
+  }).catch(() => {});
+}
+
+window.addEventListener("error", (e) => {
+  reportLog("error", e.message || "Unhandled error", `${e.filename || ""}:${e.lineno || 0}`);
+});
+
+window.addEventListener("unhandledrejection", (e) => {
+  reportLog("error", "Unhandled promise rejection", String(e.reason || ""));
+});
+
 // Keyboard shortcut: Ctrl+S to Save & Reload
 window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {

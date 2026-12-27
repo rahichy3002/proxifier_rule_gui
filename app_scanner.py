@@ -19,6 +19,10 @@ import winreg
 from pathlib import Path
 from typing import Any
 
+import logger as app_logger
+
+log = app_logger.get_logger("scanner")
+
 
 IGNORE_EXE_PATTERNS = (
     "unins",
@@ -441,6 +445,7 @@ foreach ($it in $items) {{
 }}
 """
         try:
+            log.debug("Extracting %d missing app icons in background...", len(todo))
             subprocess.run(
                 ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
                 capture_output=True,
@@ -448,8 +453,9 @@ foreach ($it in $items) {{
                 timeout=30,
                 creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
             )
-        except Exception:
-            pass
+            log.debug("Finished icon extraction batch (%d items)", len(todo))
+        except Exception as exc:
+            log.warning("Icon extraction batch failed: %s", exc)
         finally:
             try:
                 manifest_path.unlink(missing_ok=True)

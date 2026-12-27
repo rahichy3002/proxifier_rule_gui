@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,7 +25,10 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 import app_scanner
+import logger as app_logger
 import ppx_manager
+
+log = app_logger.get_logger("server")
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
@@ -58,26 +62,32 @@ def _load_app_cache_disk() -> list[dict[str, Any]] | None:
 
 def get_cached_apps(force_refresh: bool = False) -> list[dict[str, Any]]:
     global _APP_CACHE
+    t0 = time.perf_counter()
     with _APP_CACHE_LOCK:
         if not force_refresh:
             if _APP_CACHE is not None:
                 _APP_CACHE = app_scanner.refresh_running_flags(_APP_CACHE, ICON_CACHE_DIR)
+                log.debug("get_cached_apps(memory hit): %d apps in %.1fms", len(_APP_CACHE), (time.perf_counter() - t0) * 1000)
                 return _APP_CACHE
             disk_apps = _load_app_cache_disk()
             if disk_apps is not None:
                 _APP_CACHE = app_scanner.refresh_running_flags(disk_apps, ICON_CACHE_DIR)
+                log.info("get_cached_apps(disk cache hit): %d apps in %.1fms", len(_APP_CACHE), (time.perf_counter() - t0) * 1000)
                 # Silently refresh full installed list in background
                 def _bg_refresh() -> None:
+                    bt0 = time.perf_counter()
                     fresh = app_scanner.scan_applications(ICON_CACHE_DIR, extract_icons=False, background_icons=True)
                     with _APP_CACHE_LOCK:
                         global _APP_CACHE
                         _APP_CACHE = fresh
                     _save_app_cache_disk(fresh)
+                    log.debug("Background full rescan finished: %d apps in %.1fms", len(fresh), (time.perf_counter() - bt0) * 1000)
                 threading.Thread(target=_bg_refresh, daemon=True).start()
                 return _APP_CACHE
 
         _APP_CACHE = app_scanner.scan_applications(ICON_CACHE_DIR, extract_icons=False, background_icons=True)
         _save_app_cache_disk(_APP_CACHE)
+        log.info("get_cached_apps(full scan, force=%s): %d apps in %.1fms", force_refresh, len(_APP_CACHE), (time.perf_counter() - t0) * 1000)
         return _APP_CACHE
 
 
@@ -111,8 +121,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ProxifierRuleGUI/1.0"
 
     def log_message(self, format: str, *args: Any) -> None:
-        # Keep console output clean
-        pass
+        log.debug("HTTP %s - %s", self.address_string(), format % args)
 
     def _send_json(self, data: Any, status: int = 200) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -198,6 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_file(candidate)
 
         except Exception as exc:
+            log.exception("GET %s failed: %s", route, exc)
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:
@@ -267,9 +277,25 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"cancelled": False, "profile": profile})
                 return
 
+            if route == "/api/log":
+                lvl = str(payload.get("level") or "info").upper()
+                msg = str(payload.get("message") or "")
+                extra = payload.get("detail")
+                if extra:
+                    msg = f"{msg} | {extra}"
+                if lvl == "ERROR":
+                    log.error("[UI] %s", msg)
+                elif lvl == "WARN":
+                    log.warning("[UI] %s", msg)
+                else:
+                    log.debug("[UI] %s", msg)
+                self._send_json({"ok": True})
+                return
+
             self._send_json({"error": f"Unknown endpoint: {route}"}, 404)
 
         except Exception as exc:
+            log.exception("POST %s failed: %s", route, exc)
             self._send_json({"error": str(exc)}, 500)
 
 
@@ -303,7 +329,9 @@ def main() -> None:
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     url = f"http://{args.host}:{args.port}"
+    log.info("Proxifier Visual Rule Editor started at %s (logs: %s)", url, app_logger.LOG_FILE)
     print(f"Proxifier Visual Rule Editor running at {url}")
+    print(f"Debug logs: {app_logger.LOG_FILE}")
     print("Press Ctrl+C to stop.")
 
     if not args.no_browser:
