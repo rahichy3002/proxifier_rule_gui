@@ -194,6 +194,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._serve_file(ICON_CACHE_DIR / fname, cache_control="public, max-age=86400")
                 return
 
+            if route == "/favicon.ico":
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self.end_headers()
+                return
+
             # Static files from web/
             if route == "/" or route == "":
                 self._serve_file(WEB_DIR / "index.html")

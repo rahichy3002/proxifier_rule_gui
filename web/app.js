@@ -53,6 +53,7 @@ const els = {
   customExeInput: $("customExeInput"),
   btnConfirmCustom: $("btnConfirmCustom"),
   btnCancelCustom: $("btnCancelCustom"),
+  appsContainer: $("appsContainer"),
   appsLoading: $("appsLoading"),
   appsGrid: $("appsGrid"),
   appsEmpty: $("appsEmpty"),
@@ -586,6 +587,7 @@ async function loadApps(refresh = false) {
     if (refresh) toast(`Found ${state.apps.length} applications.`, "info", 2200);
   } catch (err) {
     state.appsLoaded = true;
+    reportLog("error", `App scan error: ${err.message}`, err.stack || "");
     toast(`App scan error: ${err.message}`, "error");
     renderAppsGrid();
   }
@@ -628,6 +630,7 @@ async function init() {
     renderAll();
     loadApps(false);
   } catch (err) {
+    reportLog("error", `Initialization failed: ${err.message}`, err.stack || "");
     toast(`Initialization failed: ${err.message}`, "error", 6000);
   }
 }
