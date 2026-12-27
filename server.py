@@ -29,6 +29,7 @@ import ppx_manager
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR / "web"
 ICON_CACHE_DIR = BASE_DIR / ".icon_cache"
+APP_CACHE_FILE = ICON_CACHE_DIR / "_apps_cache.json"
 BACKUP_DIR = BASE_DIR / "backups"
 
 # In-memory cache of scanned apps so UI feels instant after first scan
@@ -36,11 +37,47 @@ _APP_CACHE_LOCK = threading.Lock()
 _APP_CACHE: list[dict[str, Any]] | None = None
 
 
+def _save_app_cache_disk(apps: list[dict[str, Any]]) -> None:
+    try:
+        ICON_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        APP_CACHE_FILE.write_text(json.dumps(apps, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _load_app_cache_disk() -> list[dict[str, Any]] | None:
+    try:
+        if APP_CACHE_FILE.is_file():
+            data = json.loads(APP_CACHE_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, list) and data:
+                return data
+    except Exception:
+        pass
+    return None
+
+
 def get_cached_apps(force_refresh: bool = False) -> list[dict[str, Any]]:
     global _APP_CACHE
     with _APP_CACHE_LOCK:
-        if _APP_CACHE is None or force_refresh:
-            _APP_CACHE = app_scanner.scan_applications(ICON_CACHE_DIR, extract_icons=True)
+        if not force_refresh:
+            if _APP_CACHE is not None:
+                _APP_CACHE = app_scanner.refresh_running_flags(_APP_CACHE, ICON_CACHE_DIR)
+                return _APP_CACHE
+            disk_apps = _load_app_cache_disk()
+            if disk_apps is not None:
+                _APP_CACHE = app_scanner.refresh_running_flags(disk_apps, ICON_CACHE_DIR)
+                # Silently refresh full installed list in background
+                def _bg_refresh() -> None:
+                    fresh = app_scanner.scan_applications(ICON_CACHE_DIR, extract_icons=False, background_icons=True)
+                    with _APP_CACHE_LOCK:
+                        global _APP_CACHE
+                        _APP_CACHE = fresh
+                    _save_app_cache_disk(fresh)
+                threading.Thread(target=_bg_refresh, daemon=True).start()
+                return _APP_CACHE
+
+        _APP_CACHE = app_scanner.scan_applications(ICON_CACHE_DIR, extract_icons=False, background_icons=True)
+        _save_app_cache_disk(_APP_CACHE)
         return _APP_CACHE
 
 

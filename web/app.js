@@ -404,6 +404,12 @@ function renderAppsGrid() {
       iconEl.src = app.iconUrl;
       iconEl.alt = "";
       iconEl.loading = "lazy";
+      iconEl.onerror = () => {
+        const fb = document.createElement("div");
+        fb.className = "app-icon-fallback";
+        fb.textContent = (app.name || app.exe || "?").charAt(0).toUpperCase();
+        iconEl.replaceWith(fb);
+      };
     } else {
       iconEl = document.createElement("div");
       iconEl.className = "app-icon-fallback";
