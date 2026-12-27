@@ -5,6 +5,7 @@ Preserves all Proxifier settings, options, proxies, chains, and credentials unto
 
 from __future__ import annotations
 
+import ctypes
 import datetime
 import os
 import shutil
@@ -248,27 +249,54 @@ def save_rules(ppx_path: str, rules_payload: list[dict[str, Any]], backup_dir: P
 def reload_proxifier(ppx_path: str, proxifier_exe: str | None = None) -> dict[str, Any]:
     exe = proxifier_exe or find_proxifier_exe()
     if not exe or not os.path.isfile(exe):
+        log.warning("reload_proxifier: Proxifier.exe not found")
         return {
             "reloaded": False,
             "error": "Proxifier.exe not found. Please set its path or reload manually in Proxifier.",
         }
+    resolved_ppx = str(Path(ppx_path).resolve())
     try:
         # Proxifier supports: Proxifier.exe "<profile.ppx>" silent-load
         proc = subprocess.run(
-            [exe, str(Path(ppx_path).resolve()), "silent-load"],
+            [exe, resolved_ppx, "silent-load"],
             capture_output=True,
             text=True,
             timeout=10,
             creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
         )
-        log.info("Proxifier silent-load rc=%d exe=%s profile=%s stderr=%s", proc.returncode, exe, ppx_path, (proc.stderr or "").strip())
+        log.info("Proxifier silent-load rc=%d exe=%s profile=%s stderr=%s", proc.returncode, exe, resolved_ppx, (proc.stderr or "").strip())
         return {
             "reloaded": proc.returncode == 0,
             "returnCode": proc.returncode,
             "exe": exe,
             "message": "Proxifier reloaded profile silently." if proc.returncode == 0 else (proc.stderr or f"Exited with code {proc.returncode}"),
         }
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 740:
+            # Proxifier.exe requires elevation (UAC); use ShellExecuteW("runas") so Windows prompts cleanly.
+            log.info("Proxifier requires elevation (WinError 740); invoking ShellExecuteW runas for %s", resolved_ppx)
+            params = f'"{resolved_ppx}" silent-load'
+            rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, None, 0)
+            if rc > 32:
+                log.info("ShellExecuteW runas succeeded (rc=%d)", rc)
+                return {
+                    "reloaded": True,
+                    "elevated": True,
+                    "exe": exe,
+                    "message": "Proxifier reloaded profile (via UAC elevation).",
+                }
+            log.warning("ShellExecuteW runas failed or cancelled (rc=%d)", rc)
+            return {
+                "reloaded": False,
+                "error": "UAC elevation was cancelled. Profile was saved — click Yes on UAC or reload manually in Proxifier.",
+            }
+        log.exception("reload_proxifier OSError: %s", exc)
+        return {
+            "reloaded": False,
+            "error": str(exc),
+        }
     except Exception as exc:
+        log.exception("reload_proxifier failed: %s", exc)
         return {
             "reloaded": False,
             "error": str(exc),
